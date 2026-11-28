@@ -1,4 +1,17 @@
 <resources>
     <string name="app_name">Ricochet Tanks</string>
     <string name="game_webview_description">Ricochet Tanks 2D arena game view</string>
+    <string name="qr_scanner_title_host">SCAN JOINER RESPONSE QR</string>
+    <string name="qr_scanner_title_join">SCAN HOST SESSION QR</string>
+    <string name="qr_scanner_hint">Point camera at the other player\'s QR code</string>
+    <string name="qr_scanner_invalid_code">Not a Ricochet Tanks code — aim at the multiplayer QR</string>
+    <string name="qr_scanner_close_cd">Close QR scanner</string>
+    <string name="qr_scanner_torch_on_cd">Turn flashlight on</string>
+    <string name="qr_scanner_torch_off_cd">Turn flashlight off</string>
+    <string name="qr_scanner_permission_title">CAMERA ACCESS REQUIRED</string>
+    <string name="qr_scanner_permission_body">Camera access is needed to scan another player\'s multiplayer QR code offline. You can also paste the code manually.</string>
+    <string name="qr_scanner_grant_permission">ALLOW CAMERA</string>
+    <string name="qr_scanner_open_settings">OPEN SETTINGS</string>
+    <string name="qr_scanner_cancel">CANCEL</string>
+    <string name="qr_scanner_camera_error">Camera unavailable on this device. Copy and paste the code instead.</string>
 </resources>

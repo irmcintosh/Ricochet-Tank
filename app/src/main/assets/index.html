@@ -195,7 +195,10 @@
 
             <div class="comms-code-block hidden" id="comms-host-qr-wrap">
               <div class="comms-qr-row">
-                <canvas class="comms-qr-canvas" id="comms-host-qr" width="144" height="144" aria-label="Host Session QR Code"></canvas>
+                <button type="button" class="comms-qr-trigger" id="btn-host-qr-zoom" aria-label="Enlarge Host Session QR Code">
+                  <canvas class="comms-qr-canvas" id="comms-host-qr" data-qr-px="420" width="420" height="420" aria-label="Host Session QR Code"></canvas>
+                  <span class="comms-qr-hint">TAP TO ENLARGE</span>
+                </button>
                 <div class="comms-qr-meta">
                   <span class="comms-step-label">STEP 1 // HOST CODE</span>
                   <textarea class="comms-textarea" id="output-host-offer" readonly rows="3" aria-label="Host Session Code"></textarea>
@@ -208,9 +211,13 @@
             </div>
 
             <div class="comms-step-block">
-              <span class="comms-step-label">STEP 2 // PASTE JOINER RESPONSE CODE</span>
-              <textarea class="comms-textarea" id="input-host-answer" rows="2" placeholder="Paste RT2:... response from Player 2" aria-label="Joiner Response Code"></textarea>
+              <span class="comms-step-label">STEP 2 // SCAN OR PASTE JOINER RESPONSE</span>
+              <textarea class="comms-textarea" id="input-host-answer" rows="2" placeholder="Scan Player 2's QR code or paste RT2:... response" aria-label="Joiner Response Code"></textarea>
               <div class="comms-mini-actions">
+                <button type="button" class="mini-btn scan" id="btn-host-scan">
+                  <svg class="mini-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5a2 2 0 0 1 2-2h4v2H5v4H3V5zm12-2h4a2 2 0 0 1 2 2v4h-2V5h-4V3zM3 15h2v4h4v2H5a2 2 0 0 1-2-2v-4zm16 0h2v4a2 2 0 0 1-2 2h-4v-2h4v-4zM7 7h4v4H7V7zm6 0h4v4h-4V7zM7 13h4v4H7v-4zm6 2h2v2h-2v-2zm2-2h2v2h-2v-2z"/></svg>
+                  <span>SCAN QR</span>
+                </button>
                 <button type="button" class="mini-btn" id="btn-host-paste">PASTE</button>
                 <button type="button" class="mini-btn accent" id="btn-host-link">LINK PEER</button>
               </div>
@@ -220,9 +227,13 @@
           <!-- JOIN PANEL -->
           <div class="comms-panel hidden" id="panel-comms-join">
             <div class="comms-step-block">
-              <span class="comms-step-label">STEP 1 // PASTE HOST SESSION CODE</span>
-              <textarea class="comms-textarea" id="input-join-offer" rows="2" placeholder="Paste RT2:... offer from Host" aria-label="Host Session Code Input"></textarea>
+              <span class="comms-step-label">STEP 1 // SCAN OR PASTE HOST CODE</span>
+              <textarea class="comms-textarea" id="input-join-offer" rows="2" placeholder="Scan Host's QR code or paste RT2:... offer" aria-label="Host Session Code Input"></textarea>
               <div class="comms-mini-actions">
+                <button type="button" class="mini-btn scan" id="btn-join-scan">
+                  <svg class="mini-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5a2 2 0 0 1 2-2h4v2H5v4H3V5zm12-2h4a2 2 0 0 1 2 2v4h-2V5h-4V3zM3 15h2v4h4v2H5a2 2 0 0 1-2-2v-4zm16 0h2v4a2 2 0 0 1-2 2h-4v-2h4v-4zM7 7h4v4H7V7zm6 0h4v4h-4V7zM7 13h4v4H7v-4zm6 2h2v2h-2v-2zm2-2h2v2h-2v-2z"/></svg>
+                  <span>SCAN QR</span>
+                </button>
                 <button type="button" class="mini-btn" id="btn-join-paste">PASTE</button>
                 <button type="button" class="mini-btn accent" id="btn-join-gen">GENERATE RESPONSE</button>
               </div>
@@ -230,9 +241,12 @@
 
             <div class="comms-code-block hidden" id="comms-join-qr-wrap">
               <div class="comms-qr-row">
-                <canvas class="comms-qr-canvas" id="comms-join-qr" width="144" height="144" aria-label="Joiner Response QR Code"></canvas>
+                <button type="button" class="comms-qr-trigger" id="btn-join-qr-zoom" aria-label="Enlarge Joiner Response QR Code">
+                  <canvas class="comms-qr-canvas" id="comms-join-qr" data-qr-px="420" width="420" height="420" aria-label="Joiner Response QR Code"></canvas>
+                  <span class="comms-qr-hint">TAP TO ENLARGE</span>
+                </button>
                 <div class="comms-qr-meta">
-                  <span class="comms-step-label">STEP 2 // SEND RESPONSE TO HOST</span>
+                  <span class="comms-step-label">STEP 2 // SHOW QR OR SEND TO HOST</span>
                   <textarea class="comms-textarea" id="output-join-answer" readonly rows="3" aria-label="Response Code Output"></textarea>
                   <div class="comms-mini-actions">
                     <button type="button" class="mini-btn" id="btn-join-copy">COPY</button>
@@ -247,6 +261,21 @@
             <button type="button" class="primary-btn hidden" id="btn-comms-launch">LAUNCH MISSION</button>
             <button type="button" class="secondary-btn" id="btn-local-split">LOCAL SPLIT-CONTROLS (SAME DEVICE)</button>
           </div>
+        </div>
+      </section>
+
+      <!-- Fullscreen Enlarged QR Code Modal for Easy Camera Scanning -->
+      <section class="overlay hidden" id="screen-qr-zoom" aria-label="Enlarged Multiplayer QR Code">
+        <div class="modal-card qr-zoom-card">
+          <div class="c2-header">
+            <span class="c2-code" id="qr-zoom-title">HOST SESSION QR</span>
+            <button type="button" class="close-x-btn" id="btn-qr-zoom-close" aria-label="Close Enlarged QR Code">&times;</button>
+          </div>
+          <div class="qr-zoom-stage">
+            <canvas class="qr-zoom-canvas" id="qr-zoom-canvas" data-qr-px="640" width="640" height="640" aria-label="Enlarged Multiplayer QR Code"></canvas>
+          </div>
+          <p class="qr-zoom-note">Have the other player tap SCAN QR and aim at this code.</p>
+          <button type="button" class="secondary-btn" id="btn-qr-zoom-done">DONE</button>
         </div>
       </section>
 

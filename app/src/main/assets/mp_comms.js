@@ -254,7 +254,7 @@
         }
       }
 
-      // Place data bits in zig-zag
+      // Place unmasked data bits in zig-zag
       let byteIdx = 0;
       let bitIdx = 7;
       let dir = -1;
@@ -274,28 +274,129 @@
                 byteIdx++;
               }
             }
-            // Apply mask 0: (row + col) % 2 === 0
-            if ((row + c) % 2 === 0) bit ^= 1;
             mod[row][c] = bit;
           }
         }
         dir = -dir;
       }
 
-      // Format info: ECC Level L (0b01) + Mask 0 (0b000) => 0b01000
-      const fmt = bchFormat(0b01000);
-      for (let i = 0; i < 15; i++) {
-        const bit = ((fmt >> i) & 1) === 1 ? 1 : 0;
-        if (i < 6) mod[8][i] = bit;
-        else if (i < 8) mod[8][i + 1] = bit;
-        else mod[8][size - 15 + i] = bit;
+      const maskCond = (mask, r, c) => {
+        switch (mask) {
+          case 0: return (r + c) % 2 === 0;
+          case 1: return r % 2 === 0;
+          case 2: return c % 3 === 0;
+          case 3: return (r + c) % 3 === 0;
+          case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+          case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+          case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+          case 7: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+          default: return false;
+        }
+      };
 
-        if (i < 8) mod[size - 1 - i][8] = bit;
-        else if (i === 8) mod[7][8] = bit;
-        else mod[14 - i][8] = bit;
+      const applyFormatInfo = (grid, mask) => {
+        // ISO/IEC 18004 Format info: ECC Level L (0b01) + 3-bit mask ID
+        // Bit 14 (MSB) -> Bit 0 (LSB); preserve mandatory dark module at (size - 8, 8).
+        const fmt = bchFormat((0b01 << 3) | mask);
+        grid[size - 8][8] = 1;
+        for (let k = 0; k < 15; k++) {
+          const bit = (fmt >> (14 - k)) & 1;
+          // Copy 1: around top-left finder
+          if (k < 6) grid[8][k] = bit;
+          else if (k === 6) grid[8][7] = bit;
+          else if (k === 7) grid[8][8] = bit;
+          else if (k === 8) grid[7][8] = bit;
+          else grid[14 - k][8] = bit;
+
+          // Copy 2: bottom-left vertical (7 bits, rows size-1..size-7) & top-right horizontal (8 bits)
+          if (k < 7) grid[size - 1 - k][8] = bit;
+          else grid[8][size - 15 + k] = bit;
+        }
+      };
+
+      const evalPenalty = (grid) => {
+        let penalty = 0;
+        // Rule 1: Runs of 5+ identical modules in rows and columns
+        for (let r = 0; r < size; r++) {
+          let rowRun = 1;
+          let colRun = 1;
+          for (let c = 1; c < size; c++) {
+            if (grid[r][c] === grid[r][c - 1]) rowRun++;
+            else {
+              if (rowRun >= 5) penalty += 3 + (rowRun - 5);
+              rowRun = 1;
+            }
+            if (grid[c][r] === grid[c - 1][r]) colRun++;
+            else {
+              if (colRun >= 5) penalty += 3 + (colRun - 5);
+              colRun = 1;
+            }
+          }
+          if (rowRun >= 5) penalty += 3 + (rowRun - 5);
+          if (colRun >= 5) penalty += 3 + (colRun - 5);
+        }
+        // Rule 2: 2x2 blocks of identical modules
+        for (let r = 0; r < size - 1; r++) {
+          for (let c = 0; c < size - 1; c++) {
+            const v = grid[r][c];
+            if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) {
+              penalty += 3;
+            }
+          }
+        }
+        // Rule 3: Finder-like 1:1:3:1:1 patterns (with 4 light modules on either side)
+        const checkPattern = (getVal, len) => {
+          for (let i = 0; i <= len - 11; i++) {
+            const a = getVal(i), b = getVal(i + 1), c = getVal(i + 2), d = getVal(i + 3);
+            const e = getVal(i + 4), f = getVal(i + 5), g = getVal(i + 6), h = getVal(i + 7);
+            const j = getVal(i + 8), k = getVal(i + 9), l = getVal(i + 10);
+            if (
+              (a === 1 && b === 0 && c === 1 && d === 1 && e === 1 && f === 0 && g === 1 && h === 0 && j === 0 && k === 0 && l === 0) ||
+              (a === 0 && b === 0 && c === 0 && d === 0 && e === 1 && f === 0 && g === 1 && h === 1 && j === 1 && k === 0 && l === 1)
+            ) {
+              penalty += 40;
+            }
+          }
+        };
+        for (let i = 0; i < size; i++) {
+          checkPattern((idx) => grid[i][idx], size);
+          checkPattern((idx) => grid[idx][i], size);
+        }
+        // Rule 4: Dark/light ratio balance
+        let dark = 0;
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (grid[r][c] === 1) dark++;
+          }
+        }
+        const percent = (dark * 100) / (size * size);
+        const kSteps = Math.floor(Math.abs(percent - 50) / 5);
+        penalty += kSteps * 10;
+        return penalty;
+      };
+
+      // Evaluate all 8 masks and select the lowest-penalty pattern for best camera scan reliability
+      let bestMask = 0;
+      let bestPenalty = Infinity;
+      let bestGrid = null;
+      for (let mask = 0; mask < 8; mask++) {
+        const candidate = Array.from({ length: size }, (_, r) => {
+          const row = new Int8Array(size);
+          for (let c = 0; c < size; c++) {
+            row[c] = func[r][c] ? mod[r][c] : (maskCond(mask, r, c) ? mod[r][c] ^ 1 : mod[r][c]);
+          }
+          return row;
+        });
+        applyFormatInfo(candidate, mask);
+        const pen = evalPenalty(candidate);
+        if (pen < bestPenalty) {
+          bestPenalty = pen;
+          bestMask = mask;
+          bestGrid = candidate;
+        }
       }
 
-      return { size, mod };
+      return { size, version: ver, mask: bestMask, mod: bestGrid };
     }
 
     function renderToCanvas(canvas, text) {
@@ -304,23 +405,26 @@
       const ctx = canvas.getContext('2d');
       if (!qr || !ctx) return false;
 
-      const quiet = 3;
+      // ISO/IEC 18004 requires a 4-module quiet zone around the QR symbol.
+      const quiet = 4;
       const cells = qr.size + quiet * 2;
-      const w = canvas.width;
-      const h = canvas.height;
-      const cellSize = Math.floor(Math.min(w, h) / cells);
-      const totalPx = cellSize * cells;
-      const offX = Math.floor((w - totalPx) * 0.5);
-      const offY = Math.floor((h - totalPx) * 0.5);
+      const targetPx = Number(canvas.dataset && canvas.dataset.qrPx) || 400;
+      const cellSize = Math.max(4, Math.ceil(targetPx / cells));
+      const dim = cells * cellSize;
+      if (canvas.width !== dim || canvas.height !== dim) {
+        canvas.width = dim;
+        canvas.height = dim;
+      }
 
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, dim, dim);
 
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#000000';
       for (let r = 0; r < qr.size; r++) {
         for (let c = 0; c < qr.size; c++) {
           if (qr.mod[r][c] === 1) {
-            ctx.fillRect(offX + (c + quiet) * cellSize, offY + (r + quiet) * cellSize, cellSize, cellSize);
+            ctx.fillRect((c + quiet) * cellSize, (r + quiet) * cellSize, cellSize, cellSize);
           }
         }
       }
@@ -351,16 +455,13 @@
   function trimDataChannelSdp(sdp) {
     const lines = sdp.split(/\r?\n/);
     const kept = [];
-    let candCount = 0;
+    const candidates = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line) continue;
       if (line.startsWith('a=candidate:')) {
-        // Keep UDP/host/srflx candidates, prefer IPv4 host candidates first, cap total to keep code short
-        if (candCount >= 6) continue;
         if (line.includes(' tcptype ') && !line.includes(' typ host')) continue;
-        candCount++;
-        kept.push(line);
+        candidates.push(line);
       } else if (
         line.startsWith('v=') ||
         line.startsWith('o=') ||
@@ -381,6 +482,22 @@
         kept.push(line);
       }
     }
+    const candidateRank = (line) => {
+      const parts = line.split(/\s+/);
+      const proto = (parts[2] || '').toLowerCase();
+      const addr = parts[4] || '';
+      const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(addr);
+      const isHost = line.includes(' typ host');
+      const isSrflx = line.includes(' typ srflx');
+      if (proto === 'udp' && isIpv4 && isHost) return 0;
+      if (proto === 'udp' && isIpv4 && isSrflx) return 1;
+      if (proto === 'udp' && isHost) return 2;
+      if (proto === 'udp' && isSrflx) return 3;
+      return 4;
+    };
+    candidates.sort((a, b) => candidateRank(a) - candidateRank(b));
+    const selected = candidates.slice(0, 6);
+    for (let i = 0; i < selected.length; i++) kept.push(selected[i]);
     return kept.join('\r\n') + '\r\n';
   }
 
@@ -669,6 +786,7 @@
 
   window.RicochetComms = {
     PeerComms,
+    encodeQr: QR.encode,
     renderQrToCanvas: QR.renderToCanvas,
   };
 })();

@@ -889,23 +889,32 @@
   const panelCommsJoin = document.getElementById('panel-comms-join');
   const btnHostGen = document.getElementById('btn-host-gen');
   const commsHostQrWrap = document.getElementById('comms-host-qr-wrap');
+  const btnHostQrZoom = document.getElementById('btn-host-qr-zoom');
   const commsHostQr = document.getElementById('comms-host-qr');
   const outputHostOffer = document.getElementById('output-host-offer');
   const btnHostCopy = document.getElementById('btn-host-copy');
   const btnHostShare = document.getElementById('btn-host-share');
   const inputHostAnswer = document.getElementById('input-host-answer');
+  const btnHostScan = document.getElementById('btn-host-scan');
   const btnHostPaste = document.getElementById('btn-host-paste');
   const btnHostLink = document.getElementById('btn-host-link');
   const inputJoinOffer = document.getElementById('input-join-offer');
+  const btnJoinScan = document.getElementById('btn-join-scan');
   const btnJoinPaste = document.getElementById('btn-join-paste');
   const btnJoinGen = document.getElementById('btn-join-gen');
   const commsJoinQrWrap = document.getElementById('comms-join-qr-wrap');
+  const btnJoinQrZoom = document.getElementById('btn-join-qr-zoom');
   const commsJoinQr = document.getElementById('comms-join-qr');
   const outputJoinAnswer = document.getElementById('output-join-answer');
   const btnJoinCopy = document.getElementById('btn-join-copy');
   const btnJoinShare = document.getElementById('btn-join-share');
   const btnCommsLaunch = document.getElementById('btn-comms-launch');
   const btnLocalSplit = document.getElementById('btn-local-split');
+  const screenQrZoom = document.getElementById('screen-qr-zoom');
+  const qrZoomTitle = document.getElementById('qr-zoom-title');
+  const qrZoomCanvas = document.getElementById('qr-zoom-canvas');
+  const btnQrZoomClose = document.getElementById('btn-qr-zoom-close');
+  const btnQrZoomDone = document.getElementById('btn-qr-zoom-done');
 
   const statLifetimeBest = document.getElementById('stat-lifetime-best');
   const statLifetimeKills = document.getElementById('stat-lifetime-kills');
@@ -8714,6 +8723,7 @@
     peerComms = new window.RicochetComms.PeerComms({
       onStatus: (code, text) => {
         if (code === 'connected') {
+          closeQrZoomModal();
           if (peerComms.role === 'host') {
             setCommsStatus('connected', 'P2P LINK ESTABLISHED // READY TO LAUNCH');
           } else {
@@ -8836,7 +8846,25 @@
     screenComms.classList.remove('hidden');
   }
 
+  function openQrZoomModal(title, code) {
+    if (!screenQrZoom || !qrZoomCanvas || !code) return;
+    if (qrZoomTitle) qrZoomTitle.textContent = title;
+    if (window.RicochetComms && window.RicochetComms.renderQrToCanvas) {
+      const ok = window.RicochetComms.renderQrToCanvas(qrZoomCanvas, code);
+      if (!ok) {
+        setCommsStatus('error', 'CODE TOO LARGE FOR QR — USE COPY/SHARE');
+        return;
+      }
+    }
+    screenQrZoom.classList.remove('hidden');
+  }
+
+  function closeQrZoomModal() {
+    if (screenQrZoom) screenQrZoom.classList.add('hidden');
+  }
+
   function closeCommsModal() {
+    closeQrZoomModal();
     if (screenComms) screenComms.classList.add('hidden');
   }
 
@@ -8963,43 +8991,127 @@
     });
   }
 
+  async function linkHostAnswerCode(rawCode) {
+    const cleaned = String(rawCode || '').trim();
+    if (!cleaned) {
+      setCommsStatus('error', 'SCAN OR PASTE JOINER RESPONSE CODE FIRST');
+      return;
+    }
+    try {
+      const pc = ensurePeerComms();
+      await pc.hostAcceptAnswer(cleaned);
+    } catch (err) {
+      setCommsStatus('error', err && err.message ? err.message : 'INVALID RESPONSE CODE');
+    }
+  }
+
+  async function generateJoinResponseFromCode(rawCode) {
+    const cleaned = String(rawCode || '').trim();
+    if (!cleaned) {
+      setCommsStatus('error', 'SCAN OR PASTE HOST SESSION CODE FIRST');
+      return;
+    }
+    try {
+      const pc = ensurePeerComms();
+      const { code } = await pc.joinCreateAnswer(cleaned);
+      if (outputJoinAnswer) outputJoinAnswer.value = code;
+      if (commsJoinQrWrap) commsJoinQrWrap.classList.remove('hidden');
+      if (commsJoinQr && window.RicochetComms) {
+        window.RicochetComms.renderQrToCanvas(commsJoinQr, code);
+      }
+      setCommsStatus('searching', 'RESPONSE READY // SHOW QR TO HOST');
+    } catch (err) {
+      setCommsStatus('error', err && err.message ? err.message : 'INVALID HOST CODE');
+    }
+  }
+
+  function requestNativeQrScan(target) {
+    if (target === 'host_answer' && (!peerComms || peerComms.role !== 'host' || !outputHostOffer || !outputHostOffer.value)) {
+      setCommsStatus('error', 'GENERATE HOST CODE FIRST (STEP 1)');
+      return;
+    }
+    if (window.RicochetScanner && typeof window.RicochetScanner.startQrScan === 'function') {
+      closeQrZoomModal();
+      window.RicochetScanner.startQrScan(target);
+    } else {
+      setCommsStatus('error', 'QR SCANNER AVAILABLE IN ANDROID APP — USE PASTE');
+    }
+  }
+
+  window.__ricochetOnQrScanned = (target, scannedCode) => {
+    const cleaned = String(scannedCode || '').trim();
+    if (!cleaned) return;
+    if (target === 'host_answer') {
+      if (tabCommsHost && tabCommsJoin && panelCommsHost && panelCommsJoin) {
+        tabCommsHost.classList.add('active');
+        tabCommsJoin.classList.remove('active');
+        panelCommsHost.classList.remove('hidden');
+        panelCommsJoin.classList.add('hidden');
+      }
+      if (inputHostAnswer) inputHostAnswer.value = cleaned;
+      linkHostAnswerCode(cleaned);
+    } else {
+      if (tabCommsHost && tabCommsJoin && panelCommsHost && panelCommsJoin) {
+        tabCommsJoin.classList.add('active');
+        tabCommsHost.classList.remove('active');
+        panelCommsJoin.classList.remove('hidden');
+        panelCommsHost.classList.add('hidden');
+      }
+      if (inputJoinOffer) inputJoinOffer.value = cleaned;
+      generateJoinResponseFromCode(cleaned);
+    }
+  };
+
+  window.__ricochetOnQrScanCancelled = (reason) => {
+    if (reason === 'permission_denied') {
+      setCommsStatus('error', 'CAMERA PERMISSION DENIED // PASTE CODE INSTEAD');
+    } else if (reason === 'camera_error') {
+      setCommsStatus('error', 'CAMERA UNAVAILABLE // PASTE CODE INSTEAD');
+    }
+  };
+
+  if (btnHostQrZoom && outputHostOffer) {
+    btnHostQrZoom.addEventListener('click', () => {
+      if (outputHostOffer.value) openQrZoomModal('HOST SESSION QR', outputHostOffer.value);
+    });
+  }
+  if (btnJoinQrZoom && outputJoinAnswer) {
+    btnJoinQrZoom.addEventListener('click', () => {
+      if (outputJoinAnswer.value) openQrZoomModal('JOINER RESPONSE QR', outputJoinAnswer.value);
+    });
+  }
+  if (btnQrZoomClose) btnQrZoomClose.addEventListener('click', closeQrZoomModal);
+  if (btnQrZoomDone) btnQrZoomDone.addEventListener('click', closeQrZoomModal);
+  if (screenQrZoom) {
+    screenQrZoom.addEventListener('click', (e) => {
+      if (e.target === screenQrZoom) closeQrZoomModal();
+    });
+  }
+
   if (btnHostCopy && outputHostOffer) {
     btnHostCopy.addEventListener('click', () => copyText(outputHostOffer.value, btnHostCopy));
   }
   if (btnHostShare && outputHostOffer) {
     btnHostShare.addEventListener('click', () => shareText(outputHostOffer.value, 'Ricochet Tanks Host Code'));
   }
+  if (btnHostScan) {
+    btnHostScan.addEventListener('click', () => requestNativeQrScan('host_answer'));
+  }
   if (btnHostPaste && inputHostAnswer) {
     btnHostPaste.addEventListener('click', () => pasteInto(inputHostAnswer));
   }
   if (btnHostLink && inputHostAnswer) {
-    btnHostLink.addEventListener('click', async () => {
-      try {
-        const pc = ensurePeerComms();
-        await pc.hostAcceptAnswer(inputHostAnswer.value);
-      } catch (err) {
-        setCommsStatus('error', err && err.message ? err.message : 'INVALID RESPONSE CODE');
-      }
-    });
+    btnHostLink.addEventListener('click', () => linkHostAnswerCode(inputHostAnswer.value));
   }
 
+  if (btnJoinScan) {
+    btnJoinScan.addEventListener('click', () => requestNativeQrScan('join_offer'));
+  }
   if (btnJoinPaste && inputJoinOffer) {
     btnJoinPaste.addEventListener('click', () => pasteInto(inputJoinOffer));
   }
   if (btnJoinGen && inputJoinOffer) {
-    btnJoinGen.addEventListener('click', async () => {
-      try {
-        const pc = ensurePeerComms();
-        const { code } = await pc.joinCreateAnswer(inputJoinOffer.value);
-        if (outputJoinAnswer) outputJoinAnswer.value = code;
-        if (commsJoinQrWrap) commsJoinQrWrap.classList.remove('hidden');
-        if (commsJoinQr && window.RicochetComms) {
-          window.RicochetComms.renderQrToCanvas(commsJoinQr, code);
-        }
-      } catch (err) {
-        setCommsStatus('error', err && err.message ? err.message : 'INVALID HOST CODE');
-      }
-    });
+    btnJoinGen.addEventListener('click', () => generateJoinResponseFromCode(inputJoinOffer.value));
   }
   if (btnJoinCopy && outputJoinAnswer) {
     btnJoinCopy.addEventListener('click', () => copyText(outputJoinAnswer.value, btnJoinCopy));

@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.view.ViewGroup
@@ -15,6 +17,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.util.Locale
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,6 +29,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -82,6 +86,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun RicochetTanksScreen() {
   var webViewGeneration by remember { mutableIntStateOf(0) }
+  var activeScanTarget by remember { mutableStateOf<String?>(null) }
+  var activeWebView by remember { mutableStateOf<WebView?>(null) }
 
   Box(
     modifier =
@@ -90,7 +96,33 @@ fun RicochetTanksScreen() {
   ) {
     key(webViewGeneration) {
       RicochetTanksWebView(
-        onRendererCrash = { webViewGeneration++ }
+        suppressFocus = activeScanTarget != null,
+        onWebViewReady = { activeWebView = it },
+        onRequestQrScan = { target -> activeScanTarget = target },
+        onRendererCrash = {
+          activeScanTarget = null
+          activeWebView = null
+          webViewGeneration++
+        },
+      )
+    }
+
+    val currentTarget = activeScanTarget
+    if (currentTarget != null) {
+      QrScannerOverlay(
+        target = currentTarget,
+        onCodeScanned = { code ->
+          activeScanTarget = null
+          val script =
+            "window.__ricochetOnQrScanned && window.__ricochetOnQrScanned(${JSONObject.quote(currentTarget)}, ${JSONObject.quote(code)});"
+          activeWebView?.evaluateJavascript(script, null)
+        },
+        onDismiss = { reason ->
+          activeScanTarget = null
+          val script =
+            "window.__ricochetOnQrScanCancelled && window.__ricochetOnQrScanCancelled(${JSONObject.quote(reason)});"
+          activeWebView?.evaluateJavascript(script, null)
+        },
       )
     }
   }
@@ -98,12 +130,18 @@ fun RicochetTanksScreen() {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun RicochetTanksWebView(onRendererCrash: () -> Unit) {
+private fun RicochetTanksWebView(
+  suppressFocus: Boolean,
+  onWebViewReady: (WebView?) -> Unit,
+  onRequestQrScan: (String) -> Unit,
+  onRendererCrash: () -> Unit,
+) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val gameDescription = stringResource(id = R.string.game_webview_description)
 
   val voiceController = remember { TacticalVoiceController(context.applicationContext) }
+  val scannerBridge = remember { QrScannerBridge(onRequestQrScan) }
 
   val webView = remember {
     WebView(context).apply {
@@ -133,6 +171,7 @@ private fun RicochetTanksWebView(onRendererCrash: () -> Unit) {
       }
 
       addJavascriptInterface(voiceController, "RicochetVoice")
+      addJavascriptInterface(scannerBridge, "RicochetScanner")
 
       webViewClient =
         object : WebViewClient() {
@@ -159,6 +198,7 @@ private fun RicochetTanksWebView(onRendererCrash: () -> Unit) {
   }
 
   DisposableEffect(lifecycleOwner, webView) {
+    onWebViewReady(webView)
     val observer = LifecycleEventObserver { _, event ->
       when (event) {
         Lifecycle.Event.ON_RESUME -> {
@@ -175,6 +215,7 @@ private fun RicochetTanksWebView(onRendererCrash: () -> Unit) {
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose {
+      onWebViewReady(null)
       lifecycleOwner.lifecycle.removeObserver(observer)
       voiceController.shutdown()
       (webView.parent as? ViewGroup)?.removeView(webView)
@@ -186,7 +227,7 @@ private fun RicochetTanksWebView(onRendererCrash: () -> Unit) {
   AndroidView(
     factory = { webView },
     update = { view ->
-      if (!view.hasFocus()) {
+      if (!suppressFocus && !view.hasFocus()) {
         view.requestFocus()
       }
     },
@@ -195,6 +236,21 @@ private fun RicochetTanksWebView(onRendererCrash: () -> Unit) {
         .testTag("ricochet_tanks_webview")
         .semantics { contentDescription = gameDescription },
   )
+}
+
+private class QrScannerBridge(
+  private val onRequestScan: (String) -> Unit,
+) {
+  private val mainHandler = Handler(Looper.getMainLooper())
+
+  @JavascriptInterface
+  fun isAvailable(): Boolean = true
+
+  @JavascriptInterface
+  fun startQrScan(target: String?) {
+    val sanitized = if (target == "host_answer") "host_answer" else "join_offer"
+    mainHandler.post { onRequestScan(sanitized) }
+  }
 }
 
 private class TacticalVoiceController(context: android.content.Context) {

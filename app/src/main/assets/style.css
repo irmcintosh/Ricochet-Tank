@@ -1772,14 +1772,39 @@ body {
   align-items: flex-start;
 }
 
-.comms-qr-canvas {
+.comms-qr-trigger {
   flex: 0 0 auto;
-  width: 112px;
-  height: 112px;
-  border-radius: 4px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  background: #0d1114;
+  cursor: pointer;
+}
+
+.comms-qr-trigger:active {
+  transform: scale(0.97);
+}
+
+.comms-qr-canvas {
+  display: block;
+  width: 120px;
+  height: 120px;
+  border-radius: 3px;
+  background: #ffffff;
   image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.comms-qr-hint {
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--amber-bright);
 }
 
 .comms-qr-meta {
@@ -1814,13 +1839,14 @@ body {
 
 .comms-mini-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .mini-btn {
   flex: 1 1 0;
-  min-height: 34px;
-  padding: 0 10px;
+  min-height: 36px;
+  padding: 0 8px;
   border-radius: 4px;
   border: 1px solid rgba(148, 163, 184, 0.3);
   background: #1a2127;
@@ -1828,8 +1854,25 @@ body {
   font-family: var(--mono);
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.mini-btn-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.mini-btn.scan {
+  background: rgba(217, 119, 6, 0.26);
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fef3c7;
 }
 
 .mini-btn.accent {
@@ -1840,6 +1883,42 @@ body {
 
 .comms-footer-actions {
   margin-top: 2px;
+}
+
+.qr-zoom-card {
+  width: min(92vw, 370px);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.qr-zoom-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 2px solid rgba(148, 163, 184, 0.45);
+}
+
+.qr-zoom-canvas {
+  display: block;
+  width: min(72vw, 62vh, 286px);
+  height: min(72vw, 62vh, 286px);
+  background: #ffffff;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.qr-zoom-note {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  color: #cbd5e1;
 }
 
 /* Player 2 Top Twin-Stick Deck (Local Split Same-Device Mode) */
